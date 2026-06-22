@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import nodemailer from 'nodemailer'
+import { detectSpam } from '@/lib/antispam'
 
 export const runtime = 'nodejs'
 
@@ -21,7 +22,16 @@ const TO = 'info@revoltelectrique.com'
 
 export async function POST(request: NextRequest) {
   try {
-    const { nom, courriel, telephone, typeService, message } = await request.json()
+    const body = await request.json()
+    const { nom, courriel, telephone, typeService, message } = body
+
+    // Filtre anti-robot : on répond « succès » sans envoyer de courriel
+    // pour que le robot ne cherche pas à contourner la protection.
+    const spam = detectSpam(body)
+    if (spam.spam) {
+      console.warn('Soumission contact bloquée (robot):', spam.reason)
+      return NextResponse.json({ success: true })
+    }
 
     if (!nom || !courriel || !telephone || !message) {
       return NextResponse.json(

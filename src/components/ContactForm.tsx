@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, FormEvent } from 'react'
+import React, { useState, useRef, useEffect, FormEvent } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { 
   User, 
@@ -35,6 +35,13 @@ export default function ContactForm() {
 
   const [status, setStatus] = useState<FormStatus>('idle')
 
+  // Protection anti-robot (invisible pour les vrais visiteurs)
+  const [honeypot, setHoneypot] = useState('')
+  const loadedAtRef = useRef<number>(0)
+  useEffect(() => {
+    loadedAtRef.current = Date.now()
+  }, [])
+
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
   ) => {
@@ -50,7 +57,11 @@ export default function ContactForm() {
       const response = await fetch('/api/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({
+          ...formData,
+          website: honeypot,
+          _loadedAt: loadedAtRef.current,
+        }),
       })
 
       const result = await response.json()
@@ -96,6 +107,16 @@ export default function ContactForm() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
           >
+            {/* Honeypot anti-robot — caché aux humains, ne pas remplir */}
+            <div aria-hidden="true" className="absolute left-[-9999px] top-0 h-0 w-0 overflow-hidden" tabIndex={-1}>
+              <label htmlFor="contact-website">Ne pas remplir ce champ</label>
+              <input
+                type="text" id="contact-website" name="website" tabIndex={-1}
+                autoComplete="off" value={honeypot}
+                onChange={(e) => setHoneypot(e.target.value)}
+              />
+            </div>
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
               {/* Nom */}
               <div className="relative">
