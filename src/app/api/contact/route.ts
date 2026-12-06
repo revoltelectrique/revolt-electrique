@@ -20,6 +20,25 @@ const FROM = `ReVolt Électrique <${process.env.ZOHO_USER}>`
 // Destinataire des demandes du formulaire de contact
 const TO = 'info@revoltelectrique.com'
 
+// Boîte des demandes du portail (CRM). Sans SITE_DEMANDE_SECRET, rien n'est envoyé.
+const PORTAIL_DEMANDES_URL = process.env.PORTAIL_DEMANDES_URL || 'https://portail.revoltelectrique.com/api/webhooks/site-demande'
+
+async function envoyerAuPortail(demande: Record<string, unknown>) {
+  const secret = process.env.SITE_DEMANDE_SECRET
+  if (!secret) return
+  try {
+    const r = await fetch(PORTAIL_DEMANDES_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${secret}` },
+      body: JSON.stringify(demande),
+      signal: AbortSignal.timeout(6000),
+    })
+    if (!r.ok) console.error('Portail (demande) refusé :', r.status)
+  } catch (e) {
+    console.error('Portail (demande) injoignable :', (e as Error).message)
+  }
+}
+
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
@@ -48,6 +67,9 @@ export async function POST(request: NextRequest) {
     }
 
     const serviceLabel = serviceLabels[typeService] || typeService || 'Général'
+
+    // 0. Demande dans la boîte de l'ERP (CRM du portail). Jamais bloquant : les courriels partent quand même.
+    await envoyerAuPortail({ nom, courriel, telephone, typeService, message })
 
     // 1. Notification interne
     await transporter.sendMail({
